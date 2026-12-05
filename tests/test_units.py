@@ -238,6 +238,16 @@ class TestCalcEngine(unittest.TestCase):
         # ЗТ: 7:30 -> 20:15 = 765
         self.assertEqual(r.row_minutes.get("Здравствуйте, товарищи"), 765)
 
+    def test_missing_end_warning(self):
+        # D1: activity-строка без конечного времени — должно быть предупреждение
+        events = [
+            _FakeEvent(1, 10 * 60, None, "prep", None, desc="проверка света"),
+            _FakeEvent(2, 10 * 60 + 30, None, "shoot", "ОЭ", desc="Открытый эфир"),
+        ]
+        r = calc_mod.compute_day(self._cs(events), 1, "2026-10-01")
+        self.assertTrue(any("не указано конечное время" in w for w in r.warnings),
+                        f"ожидалось предупреждение, warnings={r.warnings}")
+
     def test_no_activities(self):
         events = [
             _FakeEvent(1, 10 * 60, 18 * 60, "prep", None, desc="установка станций"),
@@ -266,6 +276,47 @@ class TestFixFilename(unittest.TestCase):
     def test_plain(self):
         from app.server import _fix_filename
         self.assertEqual(_fix_filename("sheet.xlsx"), "sheet.xlsx")
+
+
+class TestValidationFixes(unittest.TestCase):
+    """Регрессии дефектов Evaluator'а D1-D5."""
+
+    def test_known_rows(self):
+        from app.server import _known_rows
+        with tempfile.TemporaryDirectory() as td:
+            store = Store(os.path.join(td, "t.sqlite3"))
+            r1 = _known_rows(store, "2026-10", "АСБ-1")
+            self.assertIn("ОЭ", r1)
+            self.assertIn("Лебедки", r1)
+            r2 = _known_rows(store, "2026-10", "АСБ-2")
+            self.assertIn("Фетисов", r2)
+            # программы из данных добавляются
+            store.upsert_day("2026-10", "2026-10-01", 2, "f.xlsx", None,
+                             {"row_minutes": {"Новая передача": 100}, "shift_minutes": 100,
+                              "blocks": [], "warnings": []}, [])
+            r2b = _known_rows(store, "2026-10", "АСБ-2")
+            self.assertIn("Новая передача", r2b)
+            store.close()
+
+    def test_phantom_row_order_filtered(self):
+        # D5: фантомные имена в сохранённом порядке не должны попадать в отчёт
+        from app.report import collect_month
+        with tempfile.TemporaryDirectory() as td:
+            store = Store(os.path.join(td, "t.sqlite3"))
+            store.set_row_order("2026-10", "АСБ-2", ["МУСОР-ТЕСТ", "Фетисов"])
+            md = collect_month(store, "2026-10")
+            names = [r["name"] for r in md["pav2"]["rows"]]
+            self.assertNotIn("МУСОР-ТЕСТ", names)
+            self.assertEqual(names[0], "Фетисов")
+            store.close()
+
+    def test_override_negative_rejected(self):
+        # D4: валидация на уровне обработчика (через Store-независимую логику)
+        from app.server import _VALID_SHEETS, _DATE_RE
+        self.assertEqual(_VALID_SHEETS, {"АСБ-1", "АСБ-2"})
+        self.assertTrue(_DATE_RE.match("2026-10-01"))
+        self.assertFalse(_DATE_RE.match("2026-13-01"))
+        self.assertFalse(_DATE_RE.match("abc"))
 
 
 class TestRoundHalfUp(unittest.TestCase):

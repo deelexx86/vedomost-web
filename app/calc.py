@@ -136,10 +136,10 @@ def compute_day(cs: CallSheet, pavilion: int, day_iso: str) -> DayResult:
 
     for ai in activity_idx:
         e = events[ai]
+        if e.end is None:
+            res.warnings.append(
+                f"Строка {e.row}: не указано конечное время (взято время начала): {e.text[:60]}")
         s, en = _ev_start_end(e)
-        if en is None:
-            res.warnings.append(f"Строка {e.row}: нет конечного времени: {e.text[:60]}")
-            en = s
 
         if e.kind == "named":
             # R5: собственный интервал; если это первая активность дня и есть

@@ -155,17 +155,52 @@ def main():
     assert not has4
     ok += 1
 
-    # 9. index.html и статика
+    # 9. негативные пробы (регрессии D2/D4/D5)
+    def expect_400(desc, fn):
+        nonlocal ok
+        try:
+            fn()
+            print(f"9. FAIL {desc}: ожидался 400, получен успех")
+            sys.exit(1)
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", "replace")
+            is_json = "json" in (e.headers.get("Content-Type") or "")
+            if e.code == 400 and is_json:
+                ok += 1
+                print(f"9. OK {desc}: 400 JSON {body[:80]}")
+            else:
+                print(f"9. FAIL {desc}: code={e.code} ctype={e.headers.get('Content-Type')} body={body[:80]}")
+                sys.exit(1)
+
+    expect_400("day_detail pavilion=abc",
+               lambda: get("/api/day_detail?month=2026-10&date=2026-10-01&pavilion=abc"))
+    expect_400("DELETE day pavilion=abc",
+               lambda: delete("/api/day?month=2026-10&date=2026-10-01&pavilion=abc"))
+    expect_400("override minutes=-30",
+               lambda: post_json("/api/override", {"month": "2026-10", "sheet": "АСБ-1", "row": "МТ",
+                                                   "date": "2026-10-01", "minutes": -30}))
+    expect_400("override row=МУСОР",
+               lambda: post_json("/api/override", {"month": "2026-10", "sheet": "АСБ-1", "row": "МУСОР",
+                                                   "date": "2026-10-01", "minutes": 30}))
+    expect_400("override sheet=ФУТБОЛ",
+               lambda: post_json("/api/override", {"month": "2026-10", "sheet": "ФУТБОЛ", "row": "МТ",
+                                                   "date": "2026-10-01", "minutes": 30}))
+    expect_400("row_order names=[МУСОР-ТЕСТ]",
+               lambda: post_json("/api/row_order", {"month": "2026-10", "sheet": "АСБ-2",
+                                                    "names": ["Фетисов", "МУСОР-ТЕСТ"]}))
+    print(f"9. негативные пробы: все 400 JSON")
+
+    # 10. index.html и статика
     s, b = get("/static/index.html")
     assert s == 200 and "Ведомость".encode("utf-8") in b
     s, b = get("/static/app.js")
     assert s == 200
     s, b = get("/static/style.css")
     assert s == 200
-    print("9. статика (index.html, app.js, style.css): OK")
+    print("10. статика (index.html, app.js, style.css): OK")
     ok += 1
 
-    print(f"\nSMOKE TEST: {ok}/9 шагов пройдено")
+    print(f"\nSMOKE TEST: пройдено шагов: {ok}")
 
 
 if __name__ == "__main__":

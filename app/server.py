@@ -77,6 +77,38 @@ class BaseHandler(tornado.web.RequestHandler):
         self.set_header("Content-Type", "application/json; charset=utf-8")
         self.write(json.dumps(obj, ensure_ascii=False, default=str))
 
+    def send_error(self, status_code=500, **kwargs):
+        # Контракт API: ошибки на /api/* — всегда JSON, не HTML
+        if self.request.path.startswith("/api/"):
+            try:
+                reason = None
+                exc = kwargs.get("exc_info")
+                if exc and len(exc) > 1 and isinstance(exc[1], tornado.web.HTTPError):
+                    reason = exc[1].log_message or None
+                if not reason:
+                    reason = self._reason or "error"
+                self.clear()
+                self.set_status(status_code, reason=reason)
+                self.set_header("Content-Type", "application/json; charset=utf-8")
+                self.set_header("Cache-Control", "no-store")
+                self.finish(json.dumps({"error": f"HTTP {status_code}: {reason}"},
+                                       ensure_ascii=False))
+                return
+            except Exception:
+                pass
+        return super().send_error(status_code, **kwargs)
+
+
+def _get_int_arg(handler: tornado.web.RequestHandler, name: str, default=None):
+    """Целочисленный query-аргумент с внятной 400-ошибкой вместо 500."""
+    raw = handler.get_argument(name, None)
+    if raw is None:
+        return default
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        raise tornado.web.HTTPError(400, f"аргумент {name} должен быть целым числом")
+
 
 class MainHandler(BaseHandler):
     def get(self):
@@ -167,7 +199,7 @@ class DayDetailHandler(BaseHandler):
     def get(self):
         month = self.get_argument("month", "")
         day = self.get_argument("date", "")
-        pav = int(self.get_argument("pavilion", "1"))
+        pav = _get_int_arg(self, "pavilion", 1)
         rec = self.application.store.get_day(month, day, pav)
         if rec is None:
             self.write_json({"error": "день не найден"}, 404)
@@ -179,10 +211,25 @@ class DayDeleteHandler(BaseHandler):
     async def delete(self):
         month = self.get_argument("month", "")
         day = self.get_argument("date", "")
-        pav = self.get_argument("pavilion", None)
-        pav = int(pav) if pav else None
+        pav = _get_int_arg(self, "pavilion", None)
         self.application.store.delete_day(month, day, pav)
         self.write_json({"ok": True})
+
+
+def _known_rows(store: Store, month: str, sheet: str) -> set:
+    """Известные имена строк ведомости для месяца (валидация override/row_order)."""
+    from .callsheet import PAV1_CATEGORIES, PAV2_PROGRAMS_DEFAULT
+    if sheet == "АСБ-1":
+        return set(PAV1_CATEGORIES)
+    rows = set(PAV2_PROGRAMS_DEFAULT)
+    for rec in store.list_days(month):
+        if rec.get("result"):
+            rows.update((rec["result"].get("row_minutes") or {}).keys())
+    return rows
+
+
+_VALID_SHEETS = {"АСБ-1", "АСБ-2"}
+_DATE_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
 
 
 class OverrideHandler(BaseHandler):
@@ -199,13 +246,25 @@ class OverrideHandler(BaseHandler):
         minutes = payload.get("minutes")      # int или null (сброс)
         note = payload.get("note", "")
         if not (month and sheet and row and day):
-            self.write_json({"error": "не хватает полей"}, 400)
+            self.write_json({"error": "не хватает полей (month, sheet, row, date)"}, 400)
+            return
+        if sheet not in _VALID_SHEETS:
+            self.write_json({"error": f"sheet должен быть одним из {sorted(_VALID_SHEETS)}"}, 400)
+            return
+        if not (isinstance(day, str) and _DATE_RE.match(day)) or not day.startswith(month + "-"):
+            self.write_json({"error": "date должен быть днём месяца в формате YYYY-MM-DD"}, 400)
+            return
+        if row != "__shift__" and row not in _known_rows(self.application.store, month, sheet):
+            self.write_json({"error": f"неизвестная строка '{row}' для листа {sheet}"}, 400)
             return
         if minutes is not None:
             try:
                 minutes = int(minutes)
             except (TypeError, ValueError):
                 self.write_json({"error": "minutes должно быть целым числом или null"}, 400)
+                return
+            if minutes < 0 or minutes > 100000:
+                self.write_json({"error": "minutes должно быть от 0 до 100000"}, 400)
                 return
         self.application.store.set_override(month, sheet, row, day, minutes, note)
         self.write_json({"ok": True})
@@ -224,7 +283,19 @@ class RowOrderHandler(BaseHandler):
         if not month or not isinstance(names, list):
             self.write_json({"error": "неверные параметры"}, 400)
             return
-        self.application.store.set_row_order(month, sheet, [str(n) for n in names])
+        if sheet not in _VALID_SHEETS:
+            self.write_json({"error": f"sheet должен быть одним из {sorted(_VALID_SHEETS)}"}, 400)
+            return
+        names = [str(n) for n in names]
+        known = _known_rows(self.application.store, month, sheet)
+        unknown = [n for n in names if n not in known]
+        if unknown:
+            self.write_json({"error": f"неизвестные строки: {unknown[:5]}"}, 400)
+            return
+        if len(set(names)) != len(names):
+            self.write_json({"error": "дубликаты имён строк"}, 400)
+            return
+        self.application.store.set_row_order(month, sheet, names)
         self.write_json({"ok": True})
 
 

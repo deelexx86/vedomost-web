@@ -87,9 +87,10 @@ def collect_month(store: Store, month: str) -> dict:
                 pav_rows[2].append(name)
     order2 = store.get_row_order(month, "АСБ-2")
     if order2:
+        # только известные имена; фантомные строки из сохранённого порядка отбрасываются
         known = [n for n in order2 if n in pav_rows[2]]
         extra = [n for n in pav_rows[2] if n not in known]
-        pav_rows[2] = known + extra + [n for n in order2 if n not in pav_rows[2]]
+        pav_rows[2] = known + extra
 
     def build_sheet(pav: int, sheet_name: str):
         rows = []
