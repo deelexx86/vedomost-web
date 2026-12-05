@@ -33,18 +33,18 @@ async function loadMonths() {
   const d = await api("/api/months");
   const sel = $("#monthSelect");
   sel.innerHTML = "";
-  const months = d.months.map((m) => m.month);
+  const list = d.months || [];
+  const keys = list.map((m) => m.month);
   let cur = STATE.month || d.current_default;
-  if (!months.includes(cur) && months.length) cur = months[0];
+  if (!keys.includes(cur) && keys.length) cur = keys[0];
   STATE.month = cur;
-  for (const m of months) {
+  for (const m of list) {
     const opt = document.createElement("option");
     opt.value = m.month;
-    const days = d.months.find((x) => x.month === m.month);
-    opt.textContent = `${monthLabel(m.month)} (${days ? days.days : 0} дн.)`;
+    opt.textContent = `${monthLabel(m.month)} (${m.days} дн.)`;
     sel.appendChild(opt);
   }
-  if (!months.length) {
+  if (!list.length) {
     const opt = document.createElement("option");
     opt.value = d.current_default;
     opt.textContent = monthLabel(d.current_default) + " (пусто)";
@@ -79,29 +79,30 @@ async function loadMonth() {
 /* ------------------------------------------------------------ uploaded days */
 function renderDays(d) {
   const t = $("#daysTable");
+  // одна строка на день: все файлы дня перечисляем в колонке «Файл»
   const byDate = {};
   for (const f of d.files) {
-    (byDate[f.date] = byDate[f.date] || []).push(f);
+    const g = (byDate[f.date] = byDate[f.date] || { files: new Set() });
+    g.files.add(f.source_file || "");
   }
   const dates = Object.keys(byDate).sort();
   let html = "<tr><th>Дата</th><th>Файл</th><th>Павильон 1 (АСБ-1)</th><th>Павильон 2 (АСБ-2)</th><th></th></tr>";
   if (!dates.length) html += `<tr><td colspan="5" style="color:var(--muted)">Нет загруженных файлов за ${d.label}. Загрузите вызывные листы в разделе 1.</td></tr>`;
   for (const ds of dates) {
-    for (const f of byDate[ds]) {
-      html += `<tr>
-        <td><b>${ds.slice(8, 10)}.${ds.slice(5, 7)}</b></td>
-        <td>${escapeHtml(f.source_file || "")}</td>
-        <td>${pavSummary(d, ds, 1)}</td>
-        <td>${pavSummary(d, ds, 2)}</td>
-        <td><button class="btn btn-sm btn-danger" data-del="${ds}" data-pav="${f.pavilion}" title="Удалить данные дня">✕</button></td>
-      </tr>`;
-    }
+    const files = Array.from(byDate[ds].files).join("; ");
+    html += `<tr>
+      <td><b>${ds.slice(8, 10)}.${ds.slice(5, 7)}</b></td>
+      <td>${escapeHtml(files)}</td>
+      <td>${pavSummary(d, ds, 1)}</td>
+      <td>${pavSummary(d, ds, 2)}</td>
+      <td><button class="btn btn-sm btn-danger" data-del="${ds}" title="Удалить данные дня">✕</button></td>
+    </tr>`;
   }
   t.innerHTML = html;
   t.querySelectorAll("button[data-del]").forEach((b) => {
     b.addEventListener("click", async () => {
-      if (!confirm(`Удалить накопленные данные за ${b.dataset.del} (павильон ${b.dataset.pav})?`)) return;
-      const qs = new URLSearchParams({ month: STATE.month, date: b.dataset.del, pavilion: b.dataset.pav });
+      if (!confirm(`Удалить накопленные данные за ${b.dataset.del} (все павильоны)?`)) return;
+      const qs = new URLSearchParams({ month: STATE.month, date: b.dataset.del });
       await api(`/api/day?${qs}`, { method: "DELETE" });
       await Promise.all([loadMonths(), loadMonth()]);
     });

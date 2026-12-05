@@ -320,6 +320,13 @@ class DownloadHandler(BaseHandler):
         self.write(data)
 
 
+class NoCacheStaticHandler(tornado.web.StaticFileHandler):
+    """Статика без кэширования: UI обновляется сразу после правок, без Ctrl+F5."""
+
+    def set_extra_headers(self, path):
+        self.set_header("Cache-Control", "no-store")
+
+
 def make_app(data_path: Optional[str] = None) -> tornado.web.Application:
     if data_path is None:
         data_path = os.environ.get(
@@ -327,7 +334,7 @@ def make_app(data_path: Optional[str] = None) -> tornado.web.Application:
     store = Store(data_path)
     app = tornado.web.Application([
         (r"/", MainHandler),
-        (r"/static/(.*)", tornado.web.StaticFileHandler, {"path": STATIC_DIR}),
+        (r"/static/(.*)", NoCacheStaticHandler, {"path": STATIC_DIR}),
         (r"/api/months", MonthsHandler),
         (r"/api/month", MonthHandler),
         (r"/api/upload", UploadHandler),
