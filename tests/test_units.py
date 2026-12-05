@@ -247,6 +247,27 @@ class TestCalcEngine(unittest.TestCase):
         self.assertIsNone(r.shift_minutes)
 
 
+class TestFixFilename(unittest.TestCase):
+    def test_rfc5987(self):
+        from app.server import _fix_filename
+        raw = "UTF-8''%D0%92.%D0%9B%2001.10.2026_%D0%9F%D0%B0%D0%B2.xlsx"
+        fixed = _fix_filename(raw)
+        self.assertIn("01.10.2026", fixed)
+        self.assertTrue(fixed.startswith("В"))
+        self.assertEqual(parse_date_from_filename(fixed), date(2026, 10, 1))
+
+    def test_latin1_mojibake(self):
+        from app.server import _fix_filename
+        original = "В.Л. 07.10.2026 Пав №1 ОЭ.xlsx"
+        mojibake = original.encode("utf-8").decode("latin-1")
+        fixed = _fix_filename(mojibake)
+        self.assertEqual(fixed, original)
+
+    def test_plain(self):
+        from app.server import _fix_filename
+        self.assertEqual(_fix_filename("sheet.xlsx"), "sheet.xlsx")
+
+
 class TestRoundHalfUp(unittest.TestCase):
     def test_cases(self):
         self.assertEqual(round_half_up(1.15, 1), 1.2)

@@ -40,10 +40,26 @@ DATA_DIR = os.path.join(os.path.dirname(BASE_DIR), "data")
 
 
 def _fix_filename(name: str) -> str:
-    """Чинит кодировку имени файла из multipart (иногда приходит latin-1 от utf-8)."""
+    """
+    Чинит имя файла из multipart:
+    1) RFC 5987/2231: "UTF-8''%D0%92..." -> раскодировать percent-encoding;
+    2) mojibake: UTF-8 байты, прочитанные как latin-1 -> обратно.
+    """
+    # RFC 5987: UTF-8''<percent-encoded>
+    m = re.match(r"^(?:UTF-8|utf-8)?''(.+)$", name)
+    if m:
+        from urllib.parse import unquote
+        name = unquote(m.group(1))
+        return name
+    # обычный percent-encoding (редко)
+    if "%" in name and re.search(r"%[0-9A-Fa-f]{2}", name):
+        from urllib.parse import unquote
+        decoded = unquote(name)
+        if decoded != name:
+            name = decoded
+    # mojibake latin-1 -> utf-8
     try:
         fixed = name.encode("latin-1").decode("utf-8")
-        # если стало больше кириллицы — принимаем исправление
         if sum("\u0400" <= ch <= "\u04FF" for ch in fixed) > \
            sum("\u0400" <= ch <= "\u04FF" for ch in name):
             return fixed
