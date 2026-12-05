@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ведомость вызывных листов — учет времени</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="title">
+    <h1>Учет рабочего времени — ведомость вызывных листов</h1>
+    <div class="subtitle">АСБ «Кочновский» · павильоны 1 и 2 · все данные обрабатываются локально</div>
+  </div>
+  <div class="controls">
+    <label>Месяц:
+      <select id="monthSelect"></select>
+    </label>
+    <button id="btnRefresh" class="btn">Обновить</button>
+    <button id="btnDownload" class="btn btn-primary">⬇ Скачать ведомость (xlsx)</button>
+  </div>
+</header>
+
+<main>
+  <section class="card" id="uploadCard">
+    <h2>1. Загрузка вызывных листов</h2>
+    <div id="dropZone">
+      Перетащите сюда файлы вызывных листов (.xlsx) или
+      <label class="btn">выберите файлы<input type="file" id="fileInput" multiple accept=".xlsx,.xls"></label>
+      <div class="hint">Можно загружать по одному файлу или группой. Повторная загрузка файла за
+      тот же день заменяет ранее накопленные данные этого дня. Ручные корректировки ячеек при этом сохраняются.</div>
+    </div>
+    <div id="uploadStatus"></div>
+    <div id="uploadResults"></div>
+  </section>
+
+  <section class="card">
+    <h2>2. Накопленные дни</h2>
+    <div class="tablewrap"><table id="daysTable" class="days"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>3. Ведомость — предпросмотр</h2>
+    <div class="hint">Значения в минутах. Ячейку можно исправить кликом (ручная корректировка
+    подсвечена янтарным; пустой ввод — сброс к автоматическому значению). Строки АСБ-2 можно
+    переставлять стрелками.</div>
+    <h3 id="pav1Title">АСБ-1</h3>
+    <div class="tablewrap ledgerwrap"><table id="ledger1" class="ledger"></table></div>
+    <h3 id="pav2Title">АСБ-2</h3>
+    <div class="tablewrap ledgerwrap"><table id="ledger2" class="ledger"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>4. Предупреждения и аномалии</h2>
+    <div id="warnings" class="warnings"></div>
+  </section>
+
+  <section class="card collapsible">
+    <h2 onclick="this.parentElement.classList.toggle('collapsed')">5. Правила расчета ▾</h2>
+    <div class="rules">
+      <ul>
+        <li><b>Блок передачи</b> — от начала первого подготовительного действия (подача напряжения,
+        правка света/декорации, подготовка техники, сведение камер) до конца съёмки передачи.
+        Учет сплошной: перерывы внутри блока входят во время.</li>
+        <li><b>Разрыв между передачами</b> относится к следующей передаче.</li>
+        <li><b>Раскатка камер</b> входит в блок только что снятой передачи, если после нее нет
+        именованной деятельности другой передачи; иначе не учитывается (перекрыта).</li>
+        <li><b>Висящие строки</b> с названием передачи («правка декорации на пр. …») — отдельный блок
+        указанной передачи.</li>
+        <li><b>Лебедки</b> — по собственному интервалу строки работ.</li>
+        <li><b>Продолжительность смены</b> — интервал от начала первого посчитанного блока до конца
+        последнего; «Количество смен» = смена / 600.</li>
+        <li>Дата берется из <b>имени файла</b> (в заголовке файлов бывают опечатки месяца).</li>
+        <li>Служебные работы без названия передачи (установка станций, монтаж ПО) не учитываются.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Локальное приложение. Файлы и данные не передаются во внешнюю сеть.
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
