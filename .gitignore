@@ -1,0 +1,11 @@
+# Чувствительные данные — не коммитим
+*.xlsx
+*.xls
+_analysis/*.json
+data/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
