@@ -88,7 +88,6 @@ function renderDays(d) {
   if (!dates.length) html += `<tr><td colspan="5" style="color:var(--muted)">Нет загруженных файлов за ${d.label}. Загрузите вызывные листы в разделе 1.</td></tr>`;
   for (const ds of dates) {
     for (const f of byDate[ds]) {
-      const rec = (d.days_detail || []).find ? null : null;
       html += `<tr>
         <td><b>${ds.slice(8, 10)}.${ds.slice(5, 7)}</b></td>
         <td>${escapeHtml(f.source_file || "")}</td>
